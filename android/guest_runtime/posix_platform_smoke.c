@@ -75,7 +75,7 @@ int main(void) {
         cpu.r[4] = 0x5Au;
         cpu.r[5] = 16u;
         kk_game_guest_unresolved(0x820F70A0u, &cpu, kk_gm_base()); /* guest memset */
-        ok &= check(kk_gm_load_u32(0x00010000u) == 0x5A5A5Au,
+        ok &= check(kk_gm_load_u32(0x00010000u) == 0x5A5A5A5Au,
                     "guest CRT dispatch (memset) failed");
 
         cpu.r[3] = 0x00010010u;
