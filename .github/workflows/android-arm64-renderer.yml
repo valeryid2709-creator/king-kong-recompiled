@@ -1,0 +1,37 @@
+name: Android ARM64 renderer check
+
+on:
+  push:
+    branches:
+      - android-arm64-bringup
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-renderer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Android SDK and NDK
+        uses: android-actions/setup-android@v3
+        with:
+          ndk-version: 28.2.13676358
+
+      - name: Configure Vulkan renderer for Android ARM64
+        run: |
+          cmake -S native-renderer -B build/android-arm64-renderer -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-29 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DNR_BUILD_PLUGIN=OFF \
+            -DNR_BUILD_TESTS=OFF \
+            -DNR_BUILD_TOOLS=OFF \
+            -DNR_VULKAN_HEADERS="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include"
+
+      - name: Build renderer library
+        run: cmake --build build/android-arm64-renderer --target nr_renderer --parallel 2
