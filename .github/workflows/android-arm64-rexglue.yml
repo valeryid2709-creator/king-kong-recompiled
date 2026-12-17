@@ -145,3 +145,23 @@ jobs:
 
       - name: Build ReXGlue runtime and native Vulkan plugin
         run: cmake --build build/android-plugin-check/out --target rexgpu-native --parallel 2
+
+      - name: Stage Android ARM64 native libraries
+        run: |
+          mkdir -p build/android-package/arm64-v8a
+          find build/android-plugin-check/out -type f -name librexruntime.so -exec cp {} build/android-package/arm64-v8a/ \\; -quit
+          find build/android-plugin-check/out -type f -name librexgpu-native.so -exec cp {} build/android-package/arm64-v8a/ \\; -quit
+          cp build/dxc-android/lib/libdxcompiler.so build/android-package/arm64-v8a/
+          cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" build/android-package/arm64-v8a/
+          test -f build/android-package/arm64-v8a/librexruntime.so
+          test -f build/android-package/arm64-v8a/librexgpu-native.so
+          test -f build/android-package/arm64-v8a/libdxcompiler.so
+          test -f build/android-package/arm64-v8a/libc++_shared.so
+
+      - name: Upload Android ARM64 native libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: king-kong-android-arm64-native-libs
+          path: build/android-package/
+          if-no-files-found: error
+          retention-days: 7
