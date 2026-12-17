@@ -1,35 +1,34 @@
-# PC 2005 → Android ARM64
+# Peter Jackson's King Kong (2005) PC → Android ARM64
 
-This is the **PC-edition** workstream for Peter Jackson's King Kong (2005). It is deliberately separate from the Xbox 360 recompilation path in the parent project.
+This branch targets the original Windows PC release, not the Xbox 360 release.
 
-## Target facts
+## Current implementation
 
-- Target executable: Windows PE32, x86 (the retail PC release is a 32-bit game).
-- Graphics API: Direct3D 8.1 / 9.0c, depending on release/build.
-- Android target: ARM64-v8a (initially Mali-G57 / Helio G100).
-- Game assets and executable are not stored in this repository. Use files from the user's own PC copy.
+The Android app is now a Java-only PC bootstrap:
+- It no longer loads `rexruntime` or `king_kong` Xbox-native libraries.
+- It does not require Vulkan 1.3 or an Xbox executable.
+- It lets the user select their own installed PC game folder with Android's Storage Access Framework.
+- It locates `KingKong.exe` in the selected folder and checks the DOS/PE signature, PE machine type and PE32 format.
+- GitHub Actions builds a debug APK without fetching ReXGlue.
 
-## What carries over from the Android bring-up
+This is a real Android app milestone, **not yet a playable port**.
 
-Reusable as infrastructure, subject to validation:
-- Android Gradle project, manifest, landscape activity and app-private data directories.
-- NDK 28 / ARM64 build setup and GitHub Actions patterns.
-- SDL Android activity integration (currently sourced through the old ReXGlue checkout; this dependency must be detached before it can become a clean PC port).
-- Generic POSIX utility code only after checking it is not coupled to the Xbox guest ABI.
+## What remains before gameplay
 
-Not reusable as the PC game's implementation:
-- `king-kong-decomp` / `king-kong-recompiled` guest code: that code targets Xbox 360 PowerPC and its executable/data layout.
-- XEX parsing, Xbox global-address initialization, PPC register/context bridge, ReXGlue game entry point, Xbox-specific renderer hooks and Xbox asset assumptions.
+The PC executable is Windows x86 code. Android ARM64 cannot execute it directly. The project still needs a compatible execution path and game-specific integration:
 
-## Immediate engineering route
+1. Inspect the exact retail PC executable and imported APIs.
+2. Determine whether a Wine/Box86/Box64 compatibility stack can run this title on the target Android device, or whether a native translation/reimplementation is required.
+3. Provide Direct3D-to-supported-Android-graphics translation, audio, input, filesystem and timing compatibility.
+4. Integrate the game's original data files from the user's own copy.
+5. Test boot, title screen, level loading, save/load and full campaign.
 
-1. Inspect the user's own PC executable and installation files; record PE architecture, imported Windows APIs, graphics/audio/input libraries, and file layout. The helper `../tools/inspect_pc_exe.py` performs a read-only PE32 import scan without modifying the executable.
-2. Establish the exact PC build and identify its engine/runtime boundaries. Do not feed PC assets to the Xbox executable path.
-3. Choose between:
-   - a native ARM64 reimplementation/translation of the PC game code and a compatible renderer, or
-   - a compatibility runtime route if the PC build's Windows/D3D dependencies can be supported acceptably on the target device.
-4. Keep the existing Android shell and storage layout while replacing the Xbox-specific native library chain with a PC-specific runtime.
+Do not assume the Xbox 360 PowerPC decompilation is interchangeable with the PC executable. It is not.
 
-## Current status
+## Reused from the earlier work
 
-This branch is a **PC-specific foundation and analysis scaffold**, not a playable port or APK. No PC executable has yet been analysed in CI because the user's game files are intentionally not committed. The first meaningful milestone is a report from the actual PC executable, followed by a minimal boot to the title screen.
+The Android project structure, Gradle setup, NDK/CI patterns, app identity, landscape configuration and some generic POSIX experiments remain available. The old Xbox/ReXGlue workflows and source are retained as a separate experiment and are not loaded by the current Android Activity.
+
+## Local game data
+
+The application requests access to the user's own PC game folder. Game binaries and assets are not committed to this repository.
