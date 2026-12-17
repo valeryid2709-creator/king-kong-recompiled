@@ -10,6 +10,15 @@
 #include "kk/platform/guest_memory.h"
 #include "kk/platform/thread.h"
 
+static u32 s_last_guest_call;
+
+void kk_game_guest_call(u32 address, KkGmCpu *cpu, u8 *base) {
+    (void)base;
+    s_last_guest_call = address;
+    if (address == 0x12345678u && cpu != 0)
+        cpu->r[3] = 0xABCDu;
+}
+
 static int check(int ok, const char *message) {
     if (!ok) {
         fprintf(stderr, "POSIX platform smoke: %s\n", message);
@@ -119,6 +128,35 @@ int main(void) {
         cpu.r[3] = 0;
         kk_game_guest_unresolved(0x821069D0u, &cpu, kk_gm_base()); /* GetCurrentThreadId */
         ok &= check(cpu.r[3] != 0, "GetCurrentThreadId guest import failed");
+
+        /* The fallback bridge handles functions that the PPC-to-host lowerer cannot emit. */
+        memcpy(kk_gm_base() + 0x10100u, "raw %s", 7);
+        cpu.r[3] = 0x10200u;
+        cpu.r[4] = 32u;
+        cpu.r[5] = 0x10100u;
+        kk_game_guest_unresolved(0x823EA248u, &cpu, kk_gm_base());
+        ok &= check(cpu.r[3] == 6u &&
+                    memcmp(kk_gm_base() + 0x10200u, "raw %s", 7) == 0,
+                    "variadic formatting fallback failed");
+
+        cpu.r[3] = 0x111u;
+        cpu.r[4] = 0x222u;
+        kk_game_guest_unresolved(0x82402FA8u, &cpu, kk_gm_base());
+        ok &= check(s_last_guest_call == 0x82850EE8u, "obj_unlink tail-call fallback failed");
+
+        cpu.r[3] = 0x333u;
+        kk_game_guest_unresolved(0x82403790u, &cpu, kk_gm_base());
+        ok &= check(s_last_guest_call == 0x82851540u, "obj_unlink_all tail-call fallback failed");
+
+        cpu.r[1] = 0x00010000u;
+        cpu.r[3] = 0x12345678u;
+        cpu.r[4] = 0x00020000u;
+        cpu.r[5] = 256u;
+        cpu.r[6] = 0x00030000u;
+        kk_game_guest_unresolved(0x823EBD30u, &cpu, kk_gm_base());
+        ok &= check(cpu.r[3] == 0xABCDu && s_last_guest_call == 0x820FFDA0u &&
+                    kk_gm_load_u32(0x00010004u) == 0x00030000u,
+                    "guest action-dispatch fallback failed");
     }
     kk_gm_shutdown();
 
