@@ -225,7 +225,9 @@ else()
     set(KK_STEAM_REDIST "${KK_STEAMWORKS_SDK}/redistributable_bin/linux64/libsteam_api.so")
 endif()
 set(KK_HAS_STEAM 0)
-if(KK_STEAMWORKS_SDK AND EXISTS "${KK_STEAMWORKS_SDK}/public/steam/steam_api_flat.h"
+# Steamworks is not part of the Android bring-up. Do not accidentally pick up
+# the desktop Linux redistributable when cross-compiling with the Android NDK.
+if(NOT ANDROID AND KK_STEAMWORKS_SDK AND EXISTS "${KK_STEAMWORKS_SDK}/public/steam/steam_api_flat.h"
         AND EXISTS "${KK_STEAMWORKS_SDK}/public/steam/steam_api.h" AND EXISTS "${KK_STEAM_REDIST}")
     set(KK_HAS_STEAM 1)
     target_include_directories(king_kong SYSTEM PRIVATE "${KK_STEAMWORKS_SDK}/public")
@@ -270,6 +272,11 @@ endif()
 if(WIN32)
     set(_kk_pdfium_platform win-x64)
     set(_kk_pdfium_lib bin/pdfium.dll)
+elseif(ANDROID)
+    # Android PDFium is not supplied by the desktop Linux bundle. Keep the
+    # optional manual feature disabled unless an Android ARM64 build is provided.
+    set(_kk_pdfium_platform android-arm64)
+    set(_kk_pdfium_lib lib/libpdfium.so)
 else()
     set(_kk_pdfium_platform linux-x64)
     set(_kk_pdfium_lib lib/libpdfium.so)
