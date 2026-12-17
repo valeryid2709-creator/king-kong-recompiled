@@ -69,6 +69,22 @@ jobs:
           p.write_text(s.replace(old, new, 1))
           PY
 
+      - name: Set up Java for Android Gradle
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Compile Android app Java sources
+        env:
+          REXSDK_DIR: ${{ github.workspace }}/build/rexglue-sdk
+        run: gradle -p android :app:compileDebugJavaWithJavac
+
       - name: Fetch pinned DirectX Shader Compiler sources
         run: |
           git init build/dxc-src
