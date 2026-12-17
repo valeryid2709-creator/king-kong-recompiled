@@ -24,6 +24,9 @@ jobs:
       - name: Set Android NDK path
         run: echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
+      - name: Fetch Vulkan-Headers
+        run: git clone --depth 1 https://github.com/KhronosGroup/Vulkan-Headers.git build/Vulkan-Headers
+
       - name: Configure Vulkan renderer for Android ARM64
         run: |
           cmake -S native-renderer -B build/android-arm64-renderer -G Ninja \
@@ -34,7 +37,7 @@ jobs:
             -DNR_BUILD_PLUGIN=OFF \
             -DNR_BUILD_TESTS=OFF \
             -DNR_BUILD_TOOLS=OFF \
-            -DNR_VULKAN_HEADERS="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include"
+            -DNR_VULKAN_HEADERS="$GITHUB_WORKSPACE/build/Vulkan-Headers/include"
 
       - name: Build renderer library
         run: cmake --build build/android-arm64-renderer --target nr_renderer --parallel 2
