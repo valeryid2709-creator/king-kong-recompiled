@@ -1,3 +1,7 @@
+> **PC 2005 Android workstream:** this branch is being repurposed for the original 2005 Windows PC edition. The Xbox 360 project described in the upstream README below is not the target game and its PowerPC/XEX code is not used as the PC game's implementation. See [pc-port/README.md](pc-port/README.md) for the migration plan. The Android shell is retained as reusable scaffolding; this branch is not yet a playable port.
+
+---
+
 <div align="center">
 
 <img src="docs/images/banner.jpg" alt="Peter Jackson's King Kong PC Port" width="100%">
