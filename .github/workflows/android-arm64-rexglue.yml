@@ -60,20 +60,34 @@ jobs:
           p.write_text(s.replace(old, new, 1))
           PY
 
-      - name: Configure ReXGlue Android ARM64 runtime
-        working-directory: build/rexglue-sdk
+      - name: Create ReXGlue and renderer smoke-test project
         run: |
-          cmake -S . -B out/android-arm64 -G Ninja \
+          mkdir -p build/android-plugin-check
+          cat > build/android-plugin-check/CMakeLists.txt <<'EOF'
+          cmake_minimum_required(VERSION 3.25)
+          project(king_kong_android_plugin_check LANGUAGES C CXX)
+          set(REXGLUE_ENABLE_TRACY OFF CACHE BOOL "" FORCE)
+          set(REXGLUE_ENABLE_PERF_COUNTERS OFF CACHE BOOL "" FORCE)
+          set(REXGLUE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+          set(REXGLUE_USE_VULKAN ON CACHE BOOL "" FORCE)
+          add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../rexglue-sdk" rexglue-sdk)
+          if(TARGET renderdoc AND NOT TARGET rex::renderdoc)
+            add_library(rex::renderdoc ALIAS renderdoc)
+          endif()
+          set(NR_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+          set(NR_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+          set(NR_BUILD_PLUGIN ON CACHE BOOL "" FORCE)
+          add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../../native-renderer" native-renderer)
+          EOF
+
+      - name: Configure ReXGlue and native renderer for Android ARM64
+        run: |
+          cmake -S build/android-plugin-check -B build/android-plugin-check/out -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a \
             -DANDROID_PLATFORM=android-29 \
             -DANDROID_STL=c++_shared \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DREXGLUE_USE_VULKAN=ON \
-            -DREXGLUE_ENABLE_TRACY=OFF \
-            -DREXGLUE_ENABLE_PERF_COUNTERS=OFF \
-            -DREXGLUE_BUILD_TESTS=OFF
+            -DCMAKE_BUILD_TYPE=Release
 
-      - name: Build ReXGlue Android runtime
-        working-directory: build/rexglue-sdk
-        run: cmake --build out/android-arm64 --target rexruntime --parallel 2
+      - name: Build ReXGlue runtime and native Vulkan plugin
+        run: cmake --build build/android-plugin-check/out --target rexgpu-native --parallel 2
