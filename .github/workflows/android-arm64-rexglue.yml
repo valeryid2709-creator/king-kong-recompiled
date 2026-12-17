@@ -22,7 +22,15 @@ jobs:
         run: echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
       - name: Clone pinned ReXGlue SDK
-        run: git clone --branch v0.10.0 --depth 1 --recurse-submodules https://github.com/rexglue/rexglue-sdk.git build/rexglue-sdk
+        run: |
+          git clone --branch v0.10.0 --depth 1 --no-recurse-submodules https://github.com/rexglue/rexglue-sdk.git build/rexglue-sdk
+          git -C build/rexglue-sdk submodule update --init --depth 1 --jobs 4 -- \
+            thirdparty/cli11 thirdparty/libmspack thirdparty/FFmpeg \
+            thirdparty/tomlplusplus thirdparty/simde thirdparty/xxHash \
+            thirdparty/spdlog thirdparty/fmt thirdparty/utfcpp thirdparty/imgui \
+            thirdparty/sdl3 thirdparty/vulkan-headers \
+            thirdparty/vulkan-memory-allocator thirdparty/spirv-headers \
+            thirdparty/spirv-tools thirdparty/glslang thirdparty/o1heap
 
       - name: Apply Android platform and runtime patches
         working-directory: build/rexglue-sdk
