@@ -136,6 +136,7 @@ jobs:
           mkdir -p build/decomp-guest/lib
           "$TOOL/clang" --target=aarch64-linux-android29 --sysroot="$ANDROID_SYSROOT" -fPIC -O2 -I "$DECOMP/include" -c build/decomp-guest/guest_glue.c -o build/decomp-guest/obj/guest_glue.obj
           "$TOOL/clang" --target=aarch64-linux-android29 --sysroot="$ANDROID_SYSROOT" -D_GNU_SOURCE -std=c11 -fPIC -O2 -I "$DECOMP/include" -c "$DECOMP/port/pc/src/plat_guest_memory.c" -o build/decomp-guest/obj/plat_guest_memory_android.obj
+          "$TOOL/clang" --target=aarch64-linux-android29 --sysroot="$ANDROID_SYSROOT" -std=c11 -fPIC -O2 -I "$DECOMP/include" -c "$DECOMP/port/pc/src/plat_guest_runtime.c" -o build/decomp-guest/obj/plat_guest_runtime_android.obj
           "$TOOL/clang++" --target=aarch64-linux-android29 --sysroot="$ANDROID_SYSROOT" -fPIC -O2 -c "$DECOMP/port/pc/tools/guest_build/ppc_fp_export.cpp" -o build/decomp-guest/obj/ppc_fp_export.obj
           "$TOOL/llvm-ar" rcs build/decomp-guest/lib/libkk_game_guest.a build/decomp-guest/obj/*.obj
           file build/decomp-guest/lib/libkk_game_guest.a
