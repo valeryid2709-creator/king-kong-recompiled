@@ -12,6 +12,10 @@ on:
       - "native-renderer/resources/**"
       - "native-renderer/shaders/**"
       - "native-renderer/thirdparty/XenosRecomp/**"
+      - "kk/CMakeLists.txt"
+      - "kk/CMakePresets.json"
+      - "kk/generated/rexglue.cmake"
+      - "android/**"
       - ".github/workflows/android-arm64-rexglue.yml"
   workflow_dispatch:
 
