@@ -14,6 +14,7 @@ on:
       - "native-renderer/thirdparty/XenosRecomp/**"
       - "kk/CMakeLists.txt"
       - "kk/CMakePresets.json"
+      - "kk/src/**"
       - "kk/generated/rexglue.cmake"
       - "android/**"
       - ".github/workflows/android-arm64-rexglue.yml"
@@ -146,6 +147,8 @@ jobs:
             -DANDROID_STL=c++_shared -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
             -DCMAKE_BUILD_TYPE=Release \
             -DREXSDK_DIR="$GITHUB_WORKSPACE/build/rexglue-sdk" \
+            -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_ENABLE_PERF_COUNTERS=OFF \
+            -DREXGLUE_BUILD_TESTS=OFF -DREXGLUE_USE_VULKAN=ON \
             -DNR_DXC_DIR="$GITHUB_WORKSPACE/build/dxc-src" \
             -DNR_DXC_RUNTIME="$GITHUB_WORKSPACE/build/dxc-android/lib/libdxcompiler.so" \
             -DKK_STEAMWORKS_SDK= -DKK_FFMPEG_DIR= -DKK_PDFIUM_DIR= \
