@@ -9,6 +9,11 @@ set(REXSDK_VERSION "" CACHE STRING "Override SDK version (leave empty for defaul
 set(REXSDK_DIR "" CACHE PATH "Path to rexglue-sdk source tree")
 if(REXSDK_DIR)
     add_subdirectory("${REXSDK_DIR}" rexglue-sdk)
+    # The source-tree SDK exports this header-only target without the installed
+    # package namespace. Keep the renderer plugin link interface identical.
+    if(TARGET renderdoc AND NOT TARGET rex::renderdoc)
+        add_library(rex::renderdoc ALIAS renderdoc)
+    endif()
     message(STATUS "Using ReXGlue SDK from source tree: ${REXSDK_DIR}")
 else()
     if(REXSDK_VERSION)
