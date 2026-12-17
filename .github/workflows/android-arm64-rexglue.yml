@@ -88,6 +88,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+          # The SDL submodule ships an unused wrapper JAR; this job invokes the pinned Gradle install directly.
+          validate-wrappers: false
 
       - name: Compile Android app Java sources
         env:
