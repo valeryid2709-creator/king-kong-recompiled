@@ -1,23 +1,7 @@
 name: Android ARM64 ReXGlue runtime check
 
+# Kept for manual renderer/runtime builds; the no-XEX decomp path has its own workflow.
 on:
-  push:
-    branches:
-      - android-arm64-bringup
-    paths:
-      - "native-renderer/sdk-patches/**"
-      - "native-renderer/backend/**"
-      - "native-renderer/cmake/**"
-      - "native-renderer/plugin/**"
-      - "native-renderer/resources/**"
-      - "native-renderer/shaders/**"
-      - "native-renderer/thirdparty/XenosRecomp/**"
-      - "kk/CMakeLists.txt"
-      - "kk/CMakePresets.json"
-      - "kk/src/**"
-      - "kk/generated/rexglue.cmake"
-      - "android/**"
-      - ".github/workflows/android-arm64-rexglue.yml"
   workflow_dispatch:
 
 jobs:
