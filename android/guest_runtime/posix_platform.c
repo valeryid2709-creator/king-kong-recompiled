@@ -18,6 +18,7 @@
 #include "kk/platform/game_guest.h"
 #include "kk/platform/memory.h"
 #include "kk/platform/thread.h"
+#include "kk/platform/time.h"
 
 #ifndef PATH_MAX
 #define PATH_MAX 4096
@@ -431,9 +432,161 @@ void kk_plat_mem_status(KkPlatMemoryStatus *out) {
     out->free_virtual_bytes = out->free_bytes;
 }
 
+static u32 guest_arg(const KkGuestRegs *regs, u32 index) {
+    return (u32)regs->r[3 + index];
+}
+
+static void guest_put16(u8 *base, u32 address, u16 value) {
+    base[address] = (u8)(value >> 8);
+    base[address + 1] = (u8)value;
+}
+
+static void guest_put64(u8 *base, u32 address, u64 value) {
+    u32 i;
+    for (i = 0; i < 8; ++i)
+        base[address + i] = (u8)(value >> (56 - i * 8));
+}
+
+static u32 posix_thread_id(void) {
+    uintptr_t raw = (uintptr_t)pthread_self();
+    u32 id = (u32)(raw ^ (raw >> 32));
+    return id == 0 ? 1u : id;
+}
+
+u32 kk_plat_time_ms(void) {
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) return 0;
+    return (u32)((u64)now.tv_sec * 1000u + (u64)now.tv_nsec / 1000000u);
+}
+
+u64 kk_plat_time_counter(void) {
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) return 0;
+    return (u64)now.tv_sec * 1000000000u + (u64)now.tv_nsec;
+}
+
+u64 kk_plat_time_counter_frequency(void) {
+    return 1000000000u;
+}
+
+void kk_plat_time_local(KkPlatDateTime *out) {
+    struct timespec now;
+    struct tm local;
+    if (out == 0) return;
+    memset(out, 0, sizeof(*out));
+    if (clock_gettime(CLOCK_REALTIME, &now) != 0 || localtime_r(&now.tv_sec, &local) == 0)
+        return;
+    out->year = (u16)(local.tm_year + 1900);
+    out->month = (u16)(local.tm_mon + 1);
+    out->day_of_week = (u16)local.tm_wday;
+    out->day = (u16)local.tm_mday;
+    out->hour = (u16)local.tm_hour;
+    out->minute = (u16)local.tm_min;
+    out->second = (u16)local.tm_sec;
+    out->millisecond = (u16)(now.tv_nsec / 1000000L);
+}
+
+u64 kk_plat_time_utc_filetime(void) {
+    struct timespec now;
+    const u64 epoch_delta = 11644473600ull;
+    if (clock_gettime(CLOCK_REALTIME, &now) != 0) return 0;
+    return ((u64)now.tv_sec + epoch_delta) * 10000000ull + (u64)now.tv_nsec / 100ull;
+}
+
+static s32 guest_get_current_thread_id(KkGuestRegs *regs, u8 *base) {
+    (void)base;
+    regs->r[3] = posix_thread_id();
+    return 1;
+}
+
+static s32 guest_sleep(KkGuestRegs *regs, u8 *base) {
+    struct timespec delay;
+    u32 ms = guest_arg(regs, 0);
+    (void)base;
+    delay.tv_sec = ms / 1000u;
+    delay.tv_nsec = (long)(ms % 1000u) * 1000000L;
+    while (nanosleep(&delay, &delay) != 0 && errno == EINTR) {}
+    return 1;
+}
+
+static s32 guest_get_tick_count(KkGuestRegs *regs, u8 *base) {
+    (void)base;
+    regs->r[3] = kk_plat_time_ms();
+    return 1;
+}
+
+static s32 guest_get_local_time(KkGuestRegs *regs, u8 *base) {
+    u32 out = guest_arg(regs, 0);
+    KkPlatDateTime t;
+    if (out == 0) return 1;
+    kk_plat_time_local(&t);
+    guest_put16(base, out + 0, t.year);
+    guest_put16(base, out + 2, t.month);
+    guest_put16(base, out + 4, t.day_of_week);
+    guest_put16(base, out + 6, t.day);
+    guest_put16(base, out + 8, t.hour);
+    guest_put16(base, out + 10, t.minute);
+    guest_put16(base, out + 12, t.second);
+    guest_put16(base, out + 14, t.millisecond);
+    return 1;
+}
+
+static s32 guest_query_performance_counter(KkGuestRegs *regs, u8 *base) {
+    u32 out = guest_arg(regs, 0);
+    if (out != 0) guest_put64(base, out, kk_plat_time_counter());
+    regs->r[3] = 1;
+    return 1;
+}
+
+static s32 guest_query_performance_frequency(KkGuestRegs *regs, u8 *base) {
+    u32 out = guest_arg(regs, 0);
+    if (out != 0) guest_put64(base, out, kk_plat_time_counter_frequency());
+    regs->r[3] = 1;
+    return 1;
+}
+
+static s32 guest_get_system_time_as_file_time(KkGuestRegs *regs, u8 *base) {
+    u32 out = guest_arg(regs, 0);
+    if (out != 0) guest_put64(base, out, kk_plat_time_utc_filetime());
+    return 1;
+}
+
+static const KkGuestFunction s_platform_functions[] = {
+    {0x821069D0u, "GetCurrentThreadId", "sync", guest_get_current_thread_id},
+    {0x821069E0u, "Sleep", "time", guest_sleep},
+    {0x82106C08u, "GetTickCount", "time", guest_get_tick_count},
+    {0x82106F48u, "GetLocalTime", "time", guest_get_local_time},
+    {0x82107420u, "QueryPerformanceCounter", "time", guest_query_performance_counter},
+    {0x82107438u, "QueryPerformanceFrequency", "time", guest_query_performance_frequency},
+    {0x82107970u, "GetSystemTimeAsFileTime", "time", guest_get_system_time_as_file_time},
+};
+
+const KkGuestFunction *kk_guest_functions(u32 *count) {
+    if (count != 0) *count = (u32)(sizeof(s_platform_functions) / sizeof(s_platform_functions[0]));
+    return s_platform_functions;
+}
+
+static s32 dispatch_guest_call(KkGuestCall call, KkGmCpu *cpu, u8 *base) {
+    KkGuestRegs regs;
+    u32 i;
+    memset(&regs, 0, sizeof(regs));
+    for (i = 0; i < 11; ++i) regs.r[i] = cpu->r[i];
+    regs.r13 = cpu->r[13];
+    for (i = 0; i < 14; ++i) regs.f[i] = cpu->f[i];
+    if (call == 0 || !call(&regs, base)) return 0;
+    for (i = 0; i < 11; ++i) cpu->r[i] = regs.r[i];
+    cpu->r[13] = regs.r13;
+    for (i = 0; i < 14; ++i) cpu->f[i] = regs.f[i];
+    return 1;
+}
+
 KkGuestCall kk_guest_find(u32 address) {
     const KkGuestFunction *functions;
     u32 count = 0, i;
+    functions = kk_guest_functions(&count);
+    for (i = 0; i < count; ++i)
+        if (functions[i].address == address)
+            return functions[i].call;
     functions = kk_guest_runtime_functions(&count);
     for (i = 0; i < count; ++i)
         if (functions[i].address == address)
@@ -454,14 +607,17 @@ void kk_game_guest_unresolved(u32 address, KkGmCpu *cpu, u8 *base) {
     regs.r13 = cpu->r[13];
     for (i = 0; i < 14; ++i) regs.f[i] = cpu->f[i];
 
+    functions = kk_guest_functions(&count);
+    for (i = 0; i < count; ++i) {
+        if (functions[i].address == address &&
+            dispatch_guest_call(functions[i].call, cpu, base))
+            return;
+    }
     functions = kk_guest_runtime_functions(&count);
     for (i = 0; i < count; ++i) {
-        if (functions[i].address == address && functions[i].call(&regs, base)) {
-            for (u32 r = 0; r < 11; ++r) cpu->r[r] = regs.r[r];
-            cpu->r[13] = regs.r13;
-            for (u32 f = 0; f < 14; ++f) cpu->f[f] = regs.f[f];
+        if (functions[i].address == address &&
+            dispatch_guest_call(functions[i].call, cpu, base))
             return;
-        }
     }
 
     {
