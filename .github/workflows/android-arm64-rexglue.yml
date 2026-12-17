@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - android-arm64-bringup
+    paths:
+      - "native-renderer/sdk-patches/**"
+      - ".github/workflows/android-arm64-rexglue.yml"
   workflow_dispatch:
 
 jobs:
