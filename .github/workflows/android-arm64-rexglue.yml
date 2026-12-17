@@ -63,6 +63,48 @@ jobs:
           p.write_text(s.replace(old, new, 1))
           PY
 
+      - name: Fetch pinned DirectX Shader Compiler sources
+        run: |
+          git init build/dxc-src
+          git -C build/dxc-src remote add origin https://github.com/microsoft/DirectXShaderCompiler.git
+          git -C build/dxc-src fetch --depth 1 origin 01b62ad47db7dee3dd33f90e7339cf9e860b3f93
+          git -C build/dxc-src checkout --detach FETCH_HEAD
+          git -C build/dxc-src submodule update --init --depth 1 --jobs 4 -- \
+            external/SPIRV-Headers external/SPIRV-Tools external/DirectX-Headers
+
+      - name: Build DXC host table generators
+        run: |
+          cmake -S build/dxc-src -B build/dxc-host -G Ninja \
+            -C build/dxc-src/cmake/caches/PredefinedParams.cmake \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DHLSL_INCLUDE_TESTS=OFF -DSPIRV_BUILD_TESTS=OFF \
+            -DLLVM_INCLUDE_TESTS=OFF -DCLANG_INCLUDE_TESTS=OFF \
+            -DHLSL_BUILD_DXILCONV=OFF -DLLVM_APPEND_VC_REV=OFF
+          cmake --build build/dxc-host --target llvm-tblgen clang-tblgen --parallel 2
+
+      - name: Cross-build DXC for Android ARM64
+        run: |
+          cmake -S build/dxc-src -B build/dxc-android -G Ninja \
+            -C build/dxc-src/cmake/caches/PredefinedParams.cmake \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 \
+            -DANDROID_STL=c++_shared -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG -g0" \
+            -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -g0" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,max-page-size=16384" \
+            -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384" \
+            -DLLVM_TABLEGEN="$GITHUB_WORKSPACE/build/dxc-host/bin/llvm-tblgen" \
+            -DCLANG_TABLEGEN="$GITHUB_WORKSPACE/build/dxc-host/bin/clang-tblgen" \
+            -DLLVM_HOST_TRIPLE=aarch64-linux-android29 \
+            -DHLSL_INCLUDE_TESTS=OFF -DSPIRV_BUILD_TESTS=OFF \
+            -DLLVM_INCLUDE_TESTS=OFF -DCLANG_INCLUDE_TESTS=OFF \
+            -DLLVM_INCLUDE_UTILS=OFF -DLLVM_BUILD_UTILS=OFF \
+            -DLLVM_APPEND_VC_REV=OFF -DLLVM_ENABLE_ASSERTIONS=OFF \
+            -DLLVM_PARALLEL_LINK_JOBS=1 -DHLSL_BUILD_DXILCONV=OFF
+          cmake --build build/dxc-android --target dxcompiler --parallel 2
+          test -f build/dxc-android/lib/libdxcompiler.so
+
       - name: Create ReXGlue and renderer smoke-test project
         run: |
           mkdir -p build/android-plugin-check
@@ -90,7 +132,9 @@ jobs:
             -DANDROID_ABI=arm64-v8a \
             -DANDROID_PLATFORM=android-29 \
             -DANDROID_STL=c++_shared \
-            -DCMAKE_BUILD_TYPE=Release
+            -DCMAKE_BUILD_TYPE=Release \
+            -DNR_DXC_DIR="$GITHUB_WORKSPACE/build/dxc-src" \
+            -DNR_DXC_RUNTIME="$GITHUB_WORKSPACE/build/dxc-android/lib/libdxcompiler.so"
 
       - name: Build ReXGlue runtime and native Vulkan plugin
         run: cmake --build build/android-plugin-check/out --target rexgpu-native --parallel 2
