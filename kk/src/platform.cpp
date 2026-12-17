@@ -111,7 +111,14 @@ GpuInfo DetectGpu() {
   // Linux: the Vulkan device the game draws with (the system's loader, as the renderer uses): a discrete
   // card first, then an integrated one; never a software one (llvmpipe). Its largest device local heap
   // stands for Windows' dedicated video memory (an APU's: the memory set aside for it in the firmware).
+#if defined(__ANDROID__)
+  // Android exposes the system Vulkan loader as libvulkan.so (not the Linux
+  // loader's libvulkan.so.1). Use the same physical-device probe for the
+  // mobile first-run hardware profile.
+  void* vk = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
+#else
   void* vk = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);
+#endif
   if (!vk) return info;
   auto get = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(vk, "vkGetInstanceProcAddr"));
   auto create = get ? reinterpret_cast<PFN_vkCreateInstance>(get(nullptr, "vkCreateInstance")) : nullptr;
