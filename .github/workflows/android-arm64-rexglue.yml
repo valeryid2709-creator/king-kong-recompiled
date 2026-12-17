@@ -35,10 +35,12 @@ jobs:
       - name: Apply Android platform and runtime patches
         working-directory: build/rexglue-sdk
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/XDanfr/RaymanOriginsRecomp/main/android/rexglue-patches/0001-Android-arm64-support-platform-detection-ANativeWind.patch" -o /tmp/android-0001.patch
-          curl -fsSL "https://raw.githubusercontent.com/XDanfr/RaymanOriginsRecomp/main/android/rexglue-patches/0002-Android-call-the-platform-AndroidInitialize-hooks-lo.patch" -o /tmp/android-0002.patch
-          curl -fsSL "https://raw.githubusercontent.com/XDanfr/RaymanOriginsRecomp/main/android/rexglue-patches/0005-memory_posix-commit-guest-memory-with-mprotect-not-b.patch" -o /tmp/android-0005.patch
-          curl -fsSL "https://raw.githubusercontent.com/XDanfr/RaymanOriginsRecomp/main/android/rexglue-patches/0006-threading_posix-WaitMultiple-sleeps-until-a-handle-i.patch" -o /tmp/android-0006.patch
+          curl -fsSL "https://raw.githubusercontent.com/XDanfr/RaymanOriginsRecomp/500b66d4e2de9290be3ed56d84f86a8cb8c19798/android/rexglue-patches/0001-Android-arm64-support-platform-detection-ANativeWind.patch" -o /tmp/android-0001.patch
+          curl -fsSL "https://raw.githubusercontent.com/XDanfr/RaymanOriginsRecomp/500b66d4e2de9290be3ed56d84f86a8cb8c19798/android/rexglue-patches/0002-Android-call-the-platform-AndroidInitialize-hooks-lo.patch" -o /tmp/android-0002.patch
+          curl -fsSL "https://raw.githubusercontent.com/XDanfr/RaymanOriginsRecomp/500b66d4e2de9290be3ed56d84f86a8cb8c19798/android/rexglue-patches/0005-memory_posix-commit-guest-memory-with-mprotect-not-b.patch" -o /tmp/android-0005.patch
+          curl -fsSL "https://raw.githubusercontent.com/XDanfr/RaymanOriginsRecomp/500b66d4e2de9290be3ed56d84f86a8cb8c19798/android/rexglue-patches/0006-threading_posix-WaitMultiple-sleeps-until-a-handle-i.patch" -o /tmp/android-0006.patch
+          git config user.name "Android Build"
+          git config user.email "actions@users.noreply.github.com"
           git am /tmp/android-0001.patch /tmp/android-0002.patch /tmp/android-0005.patch /tmp/android-0006.patch
           for patch in "$GITHUB_WORKSPACE"/native-renderer/sdk-patches/0001-*.patch "$GITHUB_WORKSPACE"/native-renderer/sdk-patches/0002-*.patch "$GITHUB_WORKSPACE"/native-renderer/sdk-patches/0003-*.patch; do
             git am "$patch"
