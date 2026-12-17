@@ -35,7 +35,8 @@ jobs:
 
       - name: Fetch public decompiled game source
         run: |
-          git clone --depth 1 https://github.com/TekRantGaming/king-kong-decomp.git build/king-kong-decomp
+          git clone https://github.com/TekRantGaming/king-kong-decomp.git build/king-kong-decomp
+          git -C build/king-kong-decomp checkout c39cfd76818f2b58e2aa0eaf2961f73db973019f
           git -C build/king-kong-decomp rev-parse HEAD | tee build/decomp-source-revision.txt
 
       - name: Adapt the guest-code builder for Android ARM64
@@ -88,6 +89,10 @@ jobs:
           sed -i 's/volatile uint64_t kk_game_guest_steps;/volatile u64 kk_game_guest_steps;/' build/decomp-guest/guest_glue.c
           sed -i 's/volatile uint64_t kk_game_guest_step_limit = UINT64_MAX;/volatile u64 kk_game_guest_step_limit = UINT64_MAX;/' build/decomp-guest/guest_glue.c
           sed -i 's/KK_GUEST_TLS uint64_t kk_game_guest_skip_value;/KK_GUEST_TLS u64 kk_game_guest_skip_value;/' build/decomp-guest/guest_glue.c
+
+      - name: Adapt the guest memory backend for Android
+        run: |
+          python3 android/guest_runtime/patch_guest_memory.py build/king-kong-decomp/port/pc/src/plat_guest_memory.c
 
       - name: Exclude functions that did not lower
         run: |
@@ -149,6 +154,7 @@ jobs:
           TOOL="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           mkdir -p build/decomp-guest/lib
           "$TOOL/clang" --target=aarch64-linux-android29 --sysroot="$ANDROID_SYSROOT" -fPIC -O2 -I "$DECOMP/include" -c build/decomp-guest/guest_glue.c -o build/decomp-guest/obj/guest_glue.obj
+          "$TOOL/clang" --target=aarch64-linux-android29 --sysroot="$ANDROID_SYSROOT" -D_GNU_SOURCE -std=c11 -fPIC -O2 -I "$DECOMP/include" -c "$DECOMP/port/pc/src/plat_guest_memory.c" -o build/decomp-guest/obj/plat_guest_memory_android.obj
           "$TOOL/clang++" --target=aarch64-linux-android29 --sysroot="$ANDROID_SYSROOT" -fPIC -O2 -c "$DECOMP/port/pc/tools/guest_build/ppc_fp_export.cpp" -o build/decomp-guest/obj/ppc_fp_export.obj
           "$TOOL/llvm-ar" rcs build/decomp-guest/lib/libkk_game_guest.a build/decomp-guest/obj/*.obj
           file build/decomp-guest/lib/libkk_game_guest.a
@@ -162,6 +168,7 @@ jobs:
             build/decomp-guest/lib/libkk_game_guest.a
             build/decomp-guest/report.json
             build/decomp-guest/guest_glue.c
+            build/decomp-guest/android-excluded-functions.txt
             build/decomp-source-revision.txt
           if-no-files-found: error
           retention-days: 7
