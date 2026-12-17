@@ -71,12 +71,26 @@ int main(void) {
     ok &= check(kk_gm_init() == 0, "guest memory init failed");
     if (ok) {
         ok &= check(kk_gm_map(0x00010000u, 0x1000u) == 0, "guest page map failed");
-        cpu.r[3] = 0x00010000u;
-        cpu.r[4] = 0x5Au;
-        cpu.r[5] = 16u;
-        kk_game_guest_unresolved(0x820F70A0u, &cpu, kk_gm_base()); /* guest memset */
-        ok &= check(kk_gm_load_u32(0x00010000u) == 0x5A5A5A5Au,
-                    "guest CRT dispatch (memset) failed");
+        {
+            KkGuestCall memset_call = kk_guest_find(0x820F70A0u);
+            KkGuestRegs regs = {0};
+            ok &= check(memset_call != 0, "guest memset function was not registered");
+            if (memset_call != 0) {
+                regs.r[3] = 0x00010000u;
+                regs.r[4] = 0x5Au;
+                regs.r[5] = 16u;
+                ok &= check(memset_call(&regs, kk_gm_base()) == 1, "direct guest memset call was not handled");
+                ok &= check(kk_gm_load_u32(0x00010000u) == 0x5A5A5A5Au,
+                            "direct guest memset wrote the wrong bytes");
+            }
+
+            cpu.r[3] = 0x00010004u;
+            cpu.r[4] = 0xA5u;
+            cpu.r[5] = 4u;
+            kk_game_guest_unresolved(0x820F70A0u, &cpu, kk_gm_base()); /* guest memset */
+            ok &= check(kk_gm_load_u32(0x00010004u) == 0xA5A5A5A5u,
+                        "guest CRT dispatch (memset) failed");
+        }
 
         cpu.r[3] = 0x00010010u;
         kk_game_guest_unresolved(0x82107420u, &cpu, kk_gm_base()); /* QueryPerformanceCounter */
