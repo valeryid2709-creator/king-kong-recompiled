@@ -4,9 +4,15 @@ on:
   push:
     branches:
       - android-arm64-bringup
+    paths:
+      - "native-renderer/**"
+      - ".github/workflows/android-arm64-renderer.yml"
   pull_request:
     branches:
       - main
+    paths:
+      - "native-renderer/**"
+      - ".github/workflows/android-arm64-renderer.yml"
   workflow_dispatch:
 
 jobs:
