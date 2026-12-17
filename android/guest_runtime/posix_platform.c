@@ -367,7 +367,8 @@ s32 kk_plat_file_stat(const char *path, s32 *is_directory, u64 *size) {
 s32 kk_plat_file_make_dir(const char *path) {
     char full[PATH_MAX];
     struct stat st;
-    if (resolve_path(path, full, sizeof(full), 0) != 0) return -1;
+    int read_only = 0;
+    if (resolve_path(path, full, sizeof(full), &read_only) != 0 || read_only) return -1;
     if (mkdir(full, 0775) == 0) return 0;
     if (errno == EEXIST && stat(full, &st) == 0 && S_ISDIR(st.st_mode)) return 0;
     return -1;
@@ -448,7 +449,7 @@ static void guest_put64(u8 *base, u32 address, u64 value) {
 }
 
 static u32 posix_thread_id(void) {
-    uintptr_t raw = (uintptr_t)pthread_self();
+    u64 raw = (u64)(uintptr_t)pthread_self();
     u32 id = (u32)(raw ^ (raw >> 32));
     return id == 0 ? 1u : id;
 }
@@ -596,17 +597,11 @@ KkGuestCall kk_guest_find(u32 address) {
 
 void kk_game_guest_unresolved(u32 address, KkGmCpu *cpu, u8 *base) {
     const KkGuestFunction *functions;
-    KkGuestRegs regs;
     u32 count = 0, i;
     if (cpu == 0) {
         kk_plat_file_log("King Kong Android: unresolved guest call without CPU context\n");
         return;
     }
-    memset(&regs, 0, sizeof(regs));
-    for (i = 0; i < 11; ++i) regs.r[i] = cpu->r[i];
-    regs.r13 = cpu->r[13];
-    for (i = 0; i < 14; ++i) regs.f[i] = cpu->f[i];
-
     functions = kk_guest_functions(&count);
     for (i = 0; i < count; ++i) {
         if (functions[i].address == address &&
