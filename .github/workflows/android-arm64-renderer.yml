@@ -16,8 +16,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Android SDK and NDK
-        uses: android-actions/setup-android@v3
       - name: Install Android NDK
         run: yes | sdkmanager "ndk;28.2.13676358"
 
