@@ -1,0 +1,90 @@
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "kk/platform/file.h"
+#include "kk/platform/guest.h"
+#include "kk/platform/guest_memory.h"
+#include "kk/platform/thread.h"
+
+static int check(int ok, const char *message) {
+    if (!ok) {
+        fprintf(stderr, "POSIX platform smoke: %s\n", message);
+        return 0;
+    }
+    return 1;
+}
+
+int main(void) {
+    char folder[] = "/tmp/kk-android-runtime-XXXXXX";
+    char data[8] = {0};
+    char async_data[8] = {0};
+    char file_path[512];
+    char *root;
+    KkPlatFile *file;
+    KkPlatFileRead *async_read;
+    KkPlatMutex *mutex;
+    KkGmCpu cpu = {0};
+    u64 file_size = 0;
+    s32 is_directory = 0;
+    int ok = 1;
+
+    root = mkdtemp(folder);
+    if (!check(root != 0, "mkdtemp failed")) return 1;
+    ok &= check(kk_plat_file_mount("game", root) == 0, "could not mount game folder");
+
+    file = kk_plat_file_open("game:/smoke.bin",
+        KK_PLAT_FILE_READ | KK_PLAT_FILE_WRITE | KK_PLAT_FILE_CREATE | KK_PLAT_FILE_TRUNCATE);
+    ok &= check(file != 0, "could not open mounted file");
+    if (file != 0) {
+        ok &= check(kk_plat_file_write(file, "KONGDATA", 8) == 8, "file write failed");
+        ok &= check(kk_plat_file_seek(file, 0, KK_PLAT_SEEK_SET) == 0, "file seek failed");
+        ok &= check(kk_plat_file_read(file, data, 8) == 8 && memcmp(data, "KONGDATA", 8) == 0,
+                    "file read/seek mismatch");
+        async_read = kk_plat_file_read_async(file, 0, async_data, 8);
+        ok &= check(async_read != 0, "could not start asynchronous read");
+        if (async_read != 0) {
+            ok &= check(kk_plat_file_read_wait(async_read, 3000) == KK_PLAT_READ_DONE,
+                        "asynchronous read did not finish");
+            ok &= check(memcmp(async_data, "KONGDATA", 8) == 0, "asynchronous read data mismatch");
+            kk_plat_file_read_free(async_read);
+        }
+        ok &= check(kk_plat_file_size(file) == 8, "file size mismatch");
+        kk_plat_file_close(file);
+    }
+    ok &= check(kk_plat_file_stat("game:/smoke.bin", &is_directory, &file_size) == 1 &&
+                !is_directory && file_size == 8, "mounted stat failed");
+
+    mutex = kk_plat_mutex_create();
+    ok &= check(mutex != 0, "mutex create failed");
+    if (mutex != 0) {
+        kk_plat_mutex_lock(mutex);
+        ok &= check(kk_plat_mutex_try_lock(mutex) == 1, "recursive mutex try-lock failed");
+        kk_plat_mutex_unlock(mutex);
+        kk_plat_mutex_unlock(mutex);
+        kk_plat_mutex_destroy(mutex);
+    }
+
+    ok &= check(kk_gm_init() == 0, "guest memory init failed");
+    if (ok) {
+        ok &= check(kk_gm_map(0x00010000u, 0x1000u) == 0, "guest page map failed");
+        cpu.r[3] = 0x00010000u;
+        cpu.r[4] = 0x5Au;
+        cpu.r[5] = 16u;
+        kk_game_guest_unresolved(0x820F70A0u, &cpu, kk_gm_base()); /* guest memset */
+        ok &= check(kk_gm_load_u32(0x00010000u) == 0x5A5A5A5Au,
+                    "guest CRT dispatch (memset) failed");
+    }
+    kk_gm_shutdown();
+
+    kk_plat_file_mount("game", 0);
+    snprintf(file_path, sizeof(file_path), "%s/smoke.bin", root);
+    unlink(file_path);
+    rmdir(root);
+
+    if (!ok) return 1;
+    puts("PASS Android POSIX files, mutexes and guest CRT dispatch");
+    return 0;
+}
