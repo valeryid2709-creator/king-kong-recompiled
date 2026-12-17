@@ -4,7 +4,7 @@
     <uses-feature
         android:name="android.hardware.vulkan.level"
         android:version="1"
-        android:required="true" />
+        android:required="false" />
     <uses-feature
         android:name="android.hardware.vulkan.version"
         android:version="0x00403000"
