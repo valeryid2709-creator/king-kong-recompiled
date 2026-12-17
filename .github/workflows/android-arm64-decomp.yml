@@ -1,0 +1,109 @@
+name: Android ARM64 decompiled game-code build
+
+on:
+  push:
+    branches:
+      - android-arm64-bringup
+    paths:
+      - ".github/workflows/android-arm64-decomp.yml"
+      - "android/**"
+      - "kk/**"
+  workflow_dispatch:
+
+jobs:
+  build-decomp:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Android port
+        uses: actions/checkout@v4
+
+      - name: Install host LLVM and Python
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm python3 python3-pip
+
+      - name: Set up Android NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "ndk;28.2.13676358"
+
+      - name: Prepare Android toolchain paths
+        run: |
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "ANDROID_SYSROOT=$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch public decompiled game source
+        run: |
+          git clone --depth 1 https://github.com/TekRantGaming/king-kong-decomp.git build/king-kong-decomp
+          git -C build/king-kong-decomp rev-parse HEAD | tee build/decomp-source-revision.txt
+
+      - name: Adapt the guest-code builder for Android ARM64
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+
+          root = Path("build/king-kong-decomp")
+          guest = root / "port/pc/tools/guest_build/guest_build.py"
+          s = guest.read_text()
+          s = s.replace(
+              'HOST_FLAGS = ["--target=x86_64-pc-windows-msvc", "-c", "-O2", "-w", "-Wno-override-module"]',
+              'HOST_FLAGS = ["--target=aarch64-linux-android29", "--sysroot=" + os.environ["ANDROID_SYSROOT"], "-fPIC", "-c", "-O2", "-w", "-Wno-override-module"]'
+          )
+          start = s.index("def find_clang():")
+          end = s.index("\n\ndef first_error", start)
+          s = s[:start] + '''def find_clang():
+              found = shutil.which("clang")
+              if found:
+                  return pathlib.Path(found)
+              raise SystemExit("guest_build: clang not found")
+          ''' + s[end:]
+          s = s.replace('text = text.replace(\'target triple = "x86_64-w64-windows-gnu"\', \'target triple = "x86_64-pc-windows-msvc"\')',
+                        'text = text.replace(\'target triple = "x86_64-w64-windows-gnu"\', \'target triple = "aarch64-linux-android29"\')')
+          s = s.replace("#define WIN32_LEAN_AND_MEAN\n#include <windows.h>", "#include <stdatomic.h>")
+          s = s.replace("InterlockedIncrement64((volatile LONG64 *)&kk_game_guest_steps)",
+                        "__atomic_add_fetch(&kk_game_guest_steps, 1, __ATOMIC_SEQ_CST)")
+          s = s.replace("InterlockedCompareExchange64((volatile LONG64 *)&kk_game_guest_step_limit, 0, 0)",
+                        "__atomic_load_n(&kk_game_guest_step_limit, __ATOMIC_SEQ_CST)")
+          if "windows.h" in s or "Interlocked" in s:
+              raise SystemExit("Windows-only glue remains after patch")
+          guest.write_text(s)
+
+          lower = root / "scripts/verify/ir_lower.py"
+          t = lower.read_text()
+          t = t.replace(
+              'HOST_LAYOUT = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"',
+              'HOST_LAYOUT = "e-m:e-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128"'
+          )
+          if "p270:32:32" in t:
+              raise SystemExit("Could not switch LLVM data layout to AArch64")
+          lower.write_text(t)
+          PY
+
+      - name: Compile decompiled game functions for ARM64
+        run: |
+          python3 build/king-kong-decomp/port/pc/tools/guest_build/guest_build.py build/decomp-guest --jobs 4
+
+      - name: Build ARM64 glue and static library
+        run: |
+          DECOMP="$GITHUB_WORKSPACE/build/king-kong-decomp"
+          TOOL="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          mkdir -p build/decomp-guest/lib
+          "$TOOL/clang" --target=aarch64-linux-android29 --sysroot="$ANDROID_SYSROOT" -fPIC -O2 -I "$DECOMP/include" -c build/decomp-guest/guest_glue.c -o build/decomp-guest/obj/guest_glue.obj
+          "$TOOL/clang++" --target=aarch64-linux-android29 --sysroot="$ANDROID_SYSROOT" -fPIC -O2 -c "$DECOMP/port/pc/tools/guest_build/ppc_fp_export.cpp" -o build/decomp-guest/obj/ppc_fp_export.obj
+          "$TOOL/llvm-ar" rcs build/decomp-guest/lib/libkk_game_guest.a build/decomp-guest/obj/*.obj
+          file build/decomp-guest/lib/libkk_game_guest.a
+          ls -lh build/decomp-guest/lib/libkk_game_guest.a
+
+      - name: Upload Android ARM64 decompiled code
+        uses: actions/upload-artifact@v4
+        with:
+          name: king-kong-decomp-android-arm64-code
+          path: |
+            build/decomp-guest/lib/libkk_game_guest.a
+            build/decomp-guest/report.json
+            build/decomp-guest/guest_glue.c
+            build/decomp-source-revision.txt
+          if-no-files-found: error
+          retention-days: 7
