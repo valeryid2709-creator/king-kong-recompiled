@@ -188,7 +188,10 @@ if(KK_DEV_TOOLS)
     list(APPEND KINGKONG_SOURCES src/dev_kong_lift.cpp)
 endif()
 
-if(WIN32)
+if(ANDROID)
+    # SDLActivity loads the game as a shared library and calls SDL_main().
+    add_library(king_kong SHARED ${KINGKONG_SOURCES})
+elseif(WIN32)
     add_executable(king_kong WIN32 ${KINGKONG_SOURCES})
 else()
     add_executable(king_kong ${KINGKONG_SOURCES})
