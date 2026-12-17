@@ -584,6 +584,91 @@ static s32 dispatch_guest_call(KkGuestCall call, KkGmCpu *cpu, u8 *base) {
 KkGuestCall kk_guest_find(u32 address) {
     const KkGuestFunction *functions;
     u32 count = 0, i;
+    if (address == 0x82402FA8u) {
+        kk_game_guest_call(0x82850EE8u, cpu, base); /* obj_unlink */
+        return;
+    }
+    if (address == 0x82403790u) {
+        kk_game_guest_call(0x82851540u, cpu, base); /* obj_unlink_all */
+        return;
+    }
+    if (address == 0x823EBD30u) {
+        u32 action = (u32)cpu->r[3];
+        u32 object = (u32)cpu->r[4];
+        u32 operation = (u32)cpu->r[5];
+        u32 arguments = (u32)cpu->r[6];
+        u32 returned;
+        kk_game_guest_call(0x820FFDA0u, cpu, base);
+        cpu->r[3] = action;
+        cpu->r[4] = object;
+        cpu->r[5] = operation;
+        cpu->r[6] = arguments;
+        cpu->r[12] = object;
+        if (cpu->r[1] <= UINT32_MAX - 4u && kk_gm_mapped((u32)cpu->r[1] + 4u, 4))
+            kk_gm_store_u32((u32)cpu->r[1] + 4u, arguments);
+        kk_game_guest_call(action, cpu, base);
+        returned = (u32)cpu->r[3];
+        cpu->r[3] = returned;
+        cpu->r[4] = object;
+        cpu->r[5] = operation == 256u ? 2u : operation;
+        kk_game_guest_call(0x820FFDA0u, cpu, base);
+        cpu->r[3] = returned;
+        return;
+    }
+    if (address == 0x823EBD8Cu) {
+        u32 target = (u32)cpu->r[3];
+        u32 context = (u32)cpu->r[4];
+        u32 i;
+        u64 bits;
+        if (!kk_gm_mapped(context, 552)) {
+            kk_plat_file_log("King Kong Android: invalid guest context restore block\n");
+            abort();
+        }
+        for (i = 14; i < 32; ++i)
+            cpu->r[i] = kk_gm_load_u64(context + 136u + (i - 14u) * 8u);
+        for (i = 14; i < 32; ++i) {
+            bits = kk_gm_load_u64(context + 408u + (i - 14u) * 8u);
+            memcpy(&cpu->f[i], &bits, sizeof(bits));
+        }
+        bits = kk_gm_load_u64(context + 288u);
+        memcpy(&cpu->f[0], &bits, sizeof(bits));
+        cpu->fpscr = (u32)bits;
+        cpu->cr = kk_gm_load_u32(context + 280u);
+        cpu->xer = kk_gm_load_u32(context + 284u);
+        cpu->ctr = kk_gm_load_u64(context + 16u);
+        cpu->r[5] = cpu->cr;
+        cpu->r[6] = cpu->xer;
+        cpu->r[7] = cpu->ctr;
+        cpu->r[2] = kk_gm_load_u64(context + 40u);
+        cpu->r[1] = kk_gm_load_u64(context + 32u);
+        cpu->r[3] = target;
+        cpu->r[4] = context;
+        cpu->lr = target;
+        kk_game_guest_call(target, cpu, base);
+        abort();
+    }
+    if (address == 0x82738020u || address == 0x827380A8u ||
+        address == 0x823ECF80u || address == 0x823EE750u) {
+        log_guest_string(base, (u32)cpu->r[4]);
+        cpu->r[3] = 0;
+        return;
+    }
+    if (address == 0x823EA248u) {
+        u32 destination = (u32)cpu->r[3];
+        u32 capacity = (u32)cpu->r[4];
+        u32 format = (u32)cpu->r[5];
+        char raw[1024];
+        size_t length = read_guest_string(base, format, raw, sizeof(raw));
+        size_t copy = capacity == 0 ? 0 : (length < (size_t)capacity - 1 ? length : (size_t)capacity - 1);
+        size_t j;
+        if (destination != 0 && capacity != 0) {
+            for (j = 0; j < copy; ++j)
+                kk_gm_store_u8(destination + (u32)j, (u8)raw[j]);
+            kk_gm_store_u8(destination + (u32)copy, 0);
+        }
+        cpu->r[3] = (u32)length;
+        return;
+    }
     functions = kk_guest_functions(&count);
     for (i = 0; i < count; ++i)
         if (functions[i].address == address)
@@ -593,6 +678,36 @@ KkGuestCall kk_guest_find(u32 address) {
         if (functions[i].address == address)
             return functions[i].call;
     return 0;
+}
+
+static size_t read_guest_string(u8 *base, u32 address, char *out, size_t capacity) {
+    size_t i = 0;
+    if (out == 0 || capacity == 0) return 0;
+    out[0] = 0;
+    if (address == 0 || base == 0) return 0;
+    while (i + 1 < capacity && address <= UINT32_MAX - (u32)i &&
+           kk_gm_mapped(address + (u32)i, 1)) {
+        char c = (char)base[address + (u32)i];
+        out[i++] = c;
+        if (c == 0) return i - 1;
+    }
+    out[i] = 0;
+    return i;
+}
+
+static void log_guest_string(u8 *base, u32 address) {
+    char message[512];
+    if (read_guest_string(base, address, message, sizeof(message)) != 0) {
+        kk_plat_file_log(message);
+        kk_plat_file_log("\n");
+    }
+}
+
+static void guest_copy_cpu_to_regs(const KkGmCpu *cpu, KkGuestRegs *regs) {
+    u32 i;
+    for (i = 0; i < 11; ++i) regs->r[i] = cpu->r[i];
+    regs->r13 = cpu->r[13];
+    for (i = 0; i < 14; ++i) regs->f[i] = cpu->f[i];
 }
 
 void kk_game_guest_unresolved(u32 address, KkGmCpu *cpu, u8 *base) {
