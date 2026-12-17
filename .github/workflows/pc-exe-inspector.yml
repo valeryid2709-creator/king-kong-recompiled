@@ -25,3 +25,26 @@ jobs:
             echo "Inspector unexpectedly accepted a non-PE file"
             exit 1
           fi
+
+      - name: Verify valid PE32 parsing
+        run: |
+          python - <<'PY'
+          import struct
+          data = bytearray(0x200)
+          data[:2] = b"MZ"
+          struct.pack_into("<I", data, 0x3C, 0x80)
+          data[0x80:0x84] = b"PE\\0\\0"
+          coff = 0x84
+          struct.pack_into("<HH", data, coff, 0x014C, 1)
+          struct.pack_into("<H", data, coff + 16, 0xE0)
+          optional = coff + 20
+          struct.pack_into("<H", data, optional, 0x10B)
+          struct.pack_into("<I", data, optional + 28, 0x400000)
+          struct.pack_into("<H", data, optional + 68, 2)
+          section = optional + 0xE0
+          data[section:section + 8] = b".text\\0\\0\\0"
+          struct.pack_into("<IIII", data, section + 8, 0x100, 0x1000, 0x100, 0x200)
+          open("/tmp/minimal.exe", "wb").write(data)
+          PY
+          python tools/inspect_pc_exe.py --json /tmp/minimal.exe > /tmp/report.json
+          python -c "import json; d=json.load(open('/tmp/report.json')); assert d['format']=='PE32' and d['machine']=='x86' and d['subsystem']=='Windows GUI'; print('Valid PE32 parsing passed')"
