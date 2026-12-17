@@ -89,6 +89,60 @@ jobs:
           sed -i 's/volatile uint64_t kk_game_guest_step_limit = UINT64_MAX;/volatile u64 kk_game_guest_step_limit = UINT64_MAX;/' build/decomp-guest/guest_glue.c
           sed -i 's/KK_GUEST_TLS uint64_t kk_game_guest_skip_value;/KK_GUEST_TLS u64 kk_game_guest_skip_value;/' build/decomp-guest/guest_glue.c
 
+      - name: Exclude functions that did not lower
+        run: |
+          python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+
+          out = Path("build/decomp-guest")
+          report_path = out / "report.json"
+          glue_path = out / "guest_glue.c"
+          report = json.loads(report_path.read_text())
+          failed = {}
+          for module in report["results"]:
+              for item in module.get("failed", []):
+                  failed[item["address"].upper()] = item["reason"]
+
+          lines = glue_path.read_text().splitlines()
+          kept = []
+          removed = []
+          in_table = False
+          table_entries = 0
+          for line in lines:
+              if line.startswith("const KkGameGuestFunction kk_game_guest_functions[]"):
+                  in_table = True
+              if in_table:
+                  match = re.match(r"\\s*\\{0x([0-9A-Fa-f]{8})U,", line)
+                  if match:
+                      address = match.group(1).upper()
+                      if address in failed:
+                          removed.append(address)
+                          continue
+                      table_entries += 1
+              kept.append(line)
+              if in_table and line.strip() == "};":
+                  in_table = False
+
+          if set(removed) != set(failed):
+              raise SystemExit("Function table mismatch: failed=%d removed=%d" % (len(failed), len(removed)))
+          text = "\\n".join(kept) + "\\n"
+          text, count = re.subn(
+              r"const uint32_t kk_game_guest_function_count = \\d+;",
+              "const uint32_t kk_game_guest_function_count = %d;" % table_entries,
+              text,
+          )
+          if count != 1:
+              raise SystemExit("Could not update generated function count")
+          glue_path.write_text(text)
+          (out / "android-excluded-functions.txt").write_text(
+              "Functions not lowered for Android ARM64; these addresses now fall through to the unresolved handler.\\n"
+              + "\\n".join("%s %s" % (address, failed[address]) for address in sorted(failed)) + "\\n"
+          )
+          print("Kept %d callable entries; excluded %d functions without generated bodies." %
+                (table_entries, len(removed)))
+          PY
+
       - name: Build ARM64 glue and static library
         run: |
           DECOMP="$GITHUB_WORKSPACE/build/king-kong-decomp"
