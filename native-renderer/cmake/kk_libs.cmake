@@ -39,6 +39,12 @@ if(TARGET rex::runtime AND TARGET fmt::fmt)
     set(NR_DXC_DIR "" CACHE PATH "DXC release folder (include/dxc, lib or bin)")
     get_target_property(_nr_rex_includes rex::runtime INTERFACE_INCLUDE_DIRECTORIES)
     target_include_directories(kknr_resources PRIVATE ${_nr_rex_includes})
+    # xxh3.h belongs to the SDK's xxHash dependency, which rexruntime links
+    # privately; add its public include path explicitly for the texture packer.
+    if(TARGET xxHash::xxhash)
+        get_target_property(_nr_xxhash_includes xxHash::xxhash INTERFACE_INCLUDE_DIRECTORIES)
+        target_include_directories(kknr_resources PRIVATE ${_nr_xxhash_includes})
+    endif()
     if(WIN32)
         target_link_libraries(kknr_resources PUBLIC windowscodecs ole32)
     endif()
