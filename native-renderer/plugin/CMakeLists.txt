@@ -43,7 +43,10 @@ if(UNIX)
     # Keep the static NVRHI / backend symbols inside the plugin.
     target_link_options(rexgpu-native PRIVATE "LINKER:--exclude-libs,ALL" "LINKER:--no-undefined")
 endif()
-target_include_directories(rexgpu-native PRIVATE "${NR_ROOT}")
+target_include_directories(rexgpu-native PRIVATE
+    "${NR_ROOT}"
+    "${NR_ROOT}/resources/include"  # chapter_texture_prepare.h is also used by the placeholder plugin
+)
 # The SDK's headers are C++23 (std::byteswap), like kk.
 target_compile_features(rexgpu-native PRIVATE cxx_std_23)
 # Everything PRIVATE: the plugin has no consumers. rexruntime already holds the
