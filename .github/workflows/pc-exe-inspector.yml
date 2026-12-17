@@ -1,0 +1,27 @@
+name: PC executable inspector self-test
+
+on:
+  push:
+    branches: [pc-2005-android]
+    paths:
+      - "tools/inspect_pc_exe.py"
+      - ".github/workflows/pc-exe-inspector.yml"
+  workflow_dispatch:
+
+jobs:
+  self-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Syntax-check inspector
+        run: python -m py_compile tools/inspect_pc_exe.py
+      - name: Verify invalid-file handling
+        run: |
+          printf 'not a PE file' > /tmp/not-pe.exe
+          if python tools/inspect_pc_exe.py /tmp/not-pe.exe; then
+            echo "Inspector unexpectedly accepted a non-PE file"
+            exit 1
+          fi
