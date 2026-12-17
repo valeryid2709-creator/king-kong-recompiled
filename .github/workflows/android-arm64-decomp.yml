@@ -94,58 +94,39 @@ jobs:
         run: |
           python3 android/guest_runtime/patch_guest_memory.py build/king-kong-decomp/port/pc/src/plat_guest_memory.c
 
-      - name: Exclude functions that did not lower
+      - name: Verify guest function dispatch table
         run: |
           python3 - <<'PY'
           import json, re
           from pathlib import Path
 
           out = Path("build/decomp-guest")
-          report_path = out / "report.json"
-          glue_path = out / "guest_glue.c"
-          report = json.loads(report_path.read_text())
+          report = json.loads((out / "report.json").read_text())
+          glue = (out / "guest_glue.c").read_text()
           failed = {}
+          lowered_count = sum(len(module.get("entries", [])) for module in report["results"])
           for module in report["results"]:
               for item in module.get("failed", []):
-                  failed[item["address"].upper()] = item["reason"]
+                  if item.get("address"):
+                      failed[item["address"].upper()] = item["reason"]
 
-          lines = glue_path.read_text().splitlines()
-          kept = []
-          removed = []
-          in_table = False
-          table_entries = 0
-          for line in lines:
-              if line.startswith("const KkGameGuestFunction kk_game_guest_functions[]"):
-                  in_table = True
-              if in_table:
-                  match = re.match(r"\s*\{0x([0-9A-Fa-f]{8})U,", line)
-                  if match:
-                      address = match.group(1).upper()
-                      if address in failed:
-                          removed.append(address)
-                          continue
-                      table_entries += 1
-              kept.append(line)
-              if in_table and line.strip() == "};":
-                  in_table = False
+          start = glue.index("const KkGameGuestFunction kk_game_guest_functions[]")
+          end = glue.index("};", start)
+          table = glue[start:end]
+          addresses = set(re.findall(r"\\{0x([0-9A-Fa-f]{8})U,", table))
+          overlap = addresses.intersection(failed)
+          if overlap:
+              raise SystemExit("Unlowered functions incorrectly entered dispatch table: " + ", ".join(sorted(overlap)))
+          if len(addresses) != lowered_count:
+              raise SystemExit("Dispatch table count %d does not match lowered entry count %d" %
+                               (len(addresses), lowered_count))
 
-          if set(removed) != set(failed):
-              raise SystemExit("Function table mismatch: failed=%d removed=%d" % (len(failed), len(removed)))
-          text = "\n".join(kept) + "\n"
-          text, count = re.subn(
-              r"const uint32_t kk_game_guest_function_count = \d+;",
-              "const uint32_t kk_game_guest_function_count = %d;" % table_entries,
-              text,
-          )
-          if count != 1:
-              raise SystemExit("Could not update generated function count")
-          glue_path.write_text(text)
           (out / "android-excluded-functions.txt").write_text(
-              "Functions not lowered for Android ARM64; these addresses now fall through to the unresolved handler.\n"
-              + "\n".join("%s %s" % (address, failed[address]) for address in sorted(failed)) + "\n"
+              "Functions not lowered for Android ARM64; they are absent from the dispatch table and reach the unresolved handler.\\n"
+              + "\\n".join("%s %s" % (address, failed[address]) for address in sorted(failed)) + "\\n"
           )
-          print("Kept %d callable entries; excluded %d functions without generated bodies." %
-                (table_entries, len(removed)))
+          print("Verified %d lowered functions; %d unsupported functions safely fall through to unresolved." %
+                (len(addresses), len(failed)))
           PY
 
       - name: Build ARM64 glue and static library
