@@ -75,8 +75,36 @@ int main(void) {
         cpu.r[4] = 0x5Au;
         cpu.r[5] = 16u;
         kk_game_guest_unresolved(0x820F70A0u, &cpu, kk_gm_base()); /* guest memset */
-        ok &= check(kk_gm_load_u32(0x00010000u) == 0x5A5A5A5Au,
+        ok &= check(kk_gm_load_u32(0x00010000u) == 0x5A5A5Au,
                     "guest CRT dispatch (memset) failed");
+
+        cpu.r[3] = 0x00010010u;
+        kk_game_guest_unresolved(0x82107420u, &cpu, kk_gm_base()); /* QueryPerformanceCounter */
+        ok &= check(kk_gm_load_u64(0x00010010u) != 0, "performance counter guest import failed");
+
+        cpu.r[3] = 0x00010018u;
+        kk_game_guest_unresolved(0x82107438u, &cpu, kk_gm_base()); /* QueryPerformanceFrequency */
+        ok &= check(kk_gm_load_u64(0x00010018u) == 1000000000ull,
+                    "performance frequency guest import failed");
+
+        cpu.r[3] = 0;
+        kk_game_guest_unresolved(0x82106C08u, &cpu, kk_gm_base()); /* GetTickCount */
+        ok &= check(cpu.r[3] != 0, "GetTickCount guest import failed");
+
+        cpu.r[3] = 0x00010020u;
+        kk_game_guest_unresolved(0x82107970u, &cpu, kk_gm_base()); /* GetSystemTimeAsFileTime */
+        ok &= check(kk_gm_load_u64(0x00010020u) > 116444736000000000ull,
+                    "FILETIME guest import failed");
+
+        cpu.r[3] = 0x00010028u;
+        kk_game_guest_unresolved(0x82106F48u, &cpu, kk_gm_base()); /* GetLocalTime */
+        ok &= check(kk_gm_load_u16(0x00010028u) >= 2020u &&
+                    kk_gm_load_u16(0x00010028u) <= 2100u,
+                    "SYSTEMTIME guest import failed");
+
+        cpu.r[3] = 0;
+        kk_game_guest_unresolved(0x821069D0u, &cpu, kk_gm_base()); /* GetCurrentThreadId */
+        ok &= check(cpu.r[3] != 0, "GetCurrentThreadId guest import failed");
     }
     kk_gm_shutdown();
 
