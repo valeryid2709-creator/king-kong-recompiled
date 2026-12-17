@@ -113,7 +113,7 @@ jobs:
               if line.startswith("const KkGameGuestFunction kk_game_guest_functions[]"):
                   in_table = True
               if in_table:
-                  match = re.match(r"\\s*\\{0x([0-9A-Fa-f]{8})U,", line)
+                  match = re.match(r"\s*\{0x([0-9A-Fa-f]{8})U,", line)
                   if match:
                       address = match.group(1).upper()
                       if address in failed:
@@ -126,9 +126,9 @@ jobs:
 
           if set(removed) != set(failed):
               raise SystemExit("Function table mismatch: failed=%d removed=%d" % (len(failed), len(removed)))
-          text = "\\n".join(kept) + "\\n"
+          text = "\n".join(kept) + "\n"
           text, count = re.subn(
-              r"const uint32_t kk_game_guest_function_count = \\d+;",
+              r"const uint32_t kk_game_guest_function_count = \d+;",
               "const uint32_t kk_game_guest_function_count = %d;" % table_entries,
               text,
           )
@@ -136,8 +136,8 @@ jobs:
               raise SystemExit("Could not update generated function count")
           glue_path.write_text(text)
           (out / "android-excluded-functions.txt").write_text(
-              "Functions not lowered for Android ARM64; these addresses now fall through to the unresolved handler.\\n"
-              + "\\n".join("%s %s" % (address, failed[address]) for address in sorted(failed)) + "\\n"
+              "Functions not lowered for Android ARM64; these addresses now fall through to the unresolved handler.\n"
+              + "\n".join("%s %s" % (address, failed[address]) for address in sorted(failed)) + "\n"
           )
           print("Kept %d callable entries; excluded %d functions without generated bodies." %
                 (table_entries, len(removed)))
