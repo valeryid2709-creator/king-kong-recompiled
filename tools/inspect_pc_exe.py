@@ -44,7 +44,7 @@ def u32(data: bytes, off: int) -> int:
 def cstring(data: bytes, off: int, limit: int = 512) -> str:
     if off < 0 or off >= len(data):
         raise PEError("string offset outside file")
-    end = data.find(b"\\0", off, min(len(data), off + limit))
+    end = data.find(b"\0", off, min(len(data), off + limit))
     if end < 0:
         raise PEError("unterminated PE string")
     return data[off:end].decode("ascii", "replace")
@@ -54,7 +54,7 @@ def inspect(data: bytes) -> dict:
     if len(data) < 64 or data[:2] != b"MZ":
         raise PEError("not a DOS/Windows PE executable (missing MZ header)")
     pe = u32(data, 0x3C)
-    if data[pe:pe + 4] != b"PE\\0\\0":
+    if data[pe:pe + 4] != b"PE\0\0":
         raise PEError("missing PE signature")
     coff = pe + 4
     machine = u16(data, coff)
@@ -75,7 +75,7 @@ def inspect(data: bytes) -> dict:
         off = section_table + i * 40
         if off + 40 > len(data):
             raise PEError("truncated section table")
-        name = data[off:off + 8].split(b"\\0", 1)[0].decode("ascii", "replace")
+        name = data[off:off + 8].split(b"\0", 1)[0].decode("ascii", "replace")
         virtual_size, virtual_address, raw_size, raw_offset = struct.unpack_from("<IIII", data, off + 8)
         sections.append((name, virtual_address, max(virtual_size, raw_size), raw_offset, raw_size))
 
