@@ -226,6 +226,7 @@
         },
         {
             "name": "android-arm64-base",
+            "displayName": "Android ARM64 base (requires ANDROID_NDK_HOME)",
             "hidden": true,
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/out/build/${presetName}",
