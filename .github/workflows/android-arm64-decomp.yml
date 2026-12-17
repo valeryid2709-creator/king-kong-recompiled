@@ -94,6 +94,15 @@ jobs:
         run: |
           python3 android/guest_runtime/patch_guest_memory.py build/king-kong-decomp/port/pc/src/plat_guest_memory.c
 
+      - name: Test Android POSIX guest memory backend on host
+        run: |
+          DECOMP="$GITHUB_WORKSPACE/build/king-kong-decomp"
+          clang -std=c11 -O2 -I "$DECOMP/include" -pthread \
+            "$DECOMP/port/pc/src/plat_guest_memory.c" \
+            android/guest_runtime/guest_memory_smoke.c \
+            -o build/guest-memory-smoke
+          ./build/guest-memory-smoke
+
       - name: Verify guest function dispatch table
         run: |
           python3 - <<'PY'
