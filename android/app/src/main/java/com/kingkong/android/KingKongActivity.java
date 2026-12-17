@@ -22,7 +22,6 @@ public final class KingKongActivity extends SDLActivity {
         return new String[] {
             "c++_shared",
             "rexruntime",
-            "rexgpu-native",
             "king_kong"
         };
     }
