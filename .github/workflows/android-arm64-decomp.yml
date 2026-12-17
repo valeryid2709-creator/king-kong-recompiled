@@ -103,6 +103,19 @@ jobs:
             -o build/guest-memory-smoke
           ./build/guest-memory-smoke
 
+      - name: Test POSIX file, mutex and guest CRT bridge
+        run: |
+          DECOMP="$GITHUB_WORKSPACE/build/king-kong-decomp"
+          OUT="$GITHUB_WORKSPACE/build/posix-platform-smoke"
+          mkdir -p "$OUT"
+          clang -std=c11 -O2 -I "$DECOMP/include" -pthread -c "$DECOMP/port/pc/src/plat_guest_memory.c" -o "$OUT/guest_memory.o"
+          clang -std=c11 -O2 -I "$DECOMP/include" -pthread -c "$DECOMP/port/pc/src/plat_guest_runtime.c" -o "$OUT/guest_runtime.o"
+          clang -std=c11 -O2 -I "$DECOMP/include" -pthread -c android/guest_runtime/posix_platform.c -o "$OUT/posix_platform.o"
+          clang -std=c11 -O2 -I "$DECOMP/include" -pthread -c android/guest_runtime/posix_platform_smoke.c -o "$OUT/smoke.o"
+          clang++ -std=c++17 -O2 -I "$DECOMP/include" -c "$DECOMP/port/pc/tools/guest_build/ppc_fp_export.cpp" -o "$OUT/ppc_fp_export.o"
+          clang++ "$OUT/guest_memory.o" "$OUT/guest_runtime.o" "$OUT/posix_platform.o" "$OUT/smoke.o" "$OUT/ppc_fp_export.o" -pthread -lm -o "$OUT/posix-platform-smoke"
+          "$OUT/posix-platform-smoke"
+
       - name: Verify guest function dispatch table
         run: |
           python3 - <<'PY'
@@ -146,6 +159,7 @@ jobs:
           "$TOOL/clang" --target=aarch64-linux-android29 --sysroot="$ANDROID_SYSROOT" -fPIC -O2 -I "$DECOMP/include" -c build/decomp-guest/guest_glue.c -o build/decomp-guest/obj/guest_glue.obj
           "$TOOL/clang" --target=aarch64-linux-android29 --sysroot="$ANDROID_SYSROOT" -D_GNU_SOURCE -std=c11 -fPIC -O2 -I "$DECOMP/include" -c "$DECOMP/port/pc/src/plat_guest_memory.c" -o build/decomp-guest/obj/plat_guest_memory_android.obj
           "$TOOL/clang" --target=aarch64-linux-android29 --sysroot="$ANDROID_SYSROOT" -std=c11 -fPIC -O2 -I "$DECOMP/include" -c "$DECOMP/port/pc/src/plat_guest_runtime.c" -o build/decomp-guest/obj/plat_guest_runtime_android.obj
+          "$TOOL/clang" --target=aarch64-linux-android29 --sysroot="$ANDROID_SYSROOT" -std=c11 -fPIC -O2 -I "$DECOMP/include" -c android/guest_runtime/posix_platform.c -o build/decomp-guest/obj/posix_platform_android.obj
           "$TOOL/clang++" --target=aarch64-linux-android29 --sysroot="$ANDROID_SYSROOT" -fPIC -O2 -c "$DECOMP/port/pc/tools/guest_build/ppc_fp_export.cpp" -o build/decomp-guest/obj/ppc_fp_export.obj
           "$TOOL/llvm-ar" rcs build/decomp-guest/lib/libkk_game_guest.a build/decomp-guest/obj/*.obj
           file build/decomp-guest/lib/libkk_game_guest.a
