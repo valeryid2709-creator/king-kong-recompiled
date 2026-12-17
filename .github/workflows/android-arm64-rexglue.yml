@@ -6,6 +6,12 @@ on:
       - android-arm64-bringup
     paths:
       - "native-renderer/sdk-patches/**"
+      - "native-renderer/backend/**"
+      - "native-renderer/cmake/**"
+      - "native-renderer/plugin/**"
+      - "native-renderer/resources/**"
+      - "native-renderer/shaders/**"
+      - "native-renderer/thirdparty/XenosRecomp/**"
       - ".github/workflows/android-arm64-rexglue.yml"
   workflow_dispatch:
 
