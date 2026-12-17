@@ -52,6 +52,10 @@ jobs:
               'HOST_FLAGS = ["--target=x86_64-pc-windows-msvc", "-c", "-O2", "-w", "-Wno-override-module"]',
               'HOST_FLAGS = ["--target=aarch64-linux-android29", "--sysroot=" + os.environ["ANDROID_SYSROOT"], "-fPIC", "-c", "-O2", "-w", "-Wno-override-module"]'
           )
+          s = s.replace(
+              'PPC_FLAGS = ["--target=powerpc-unknown-none-eabi", "-m32", "-ffreestanding", "-std=c11", "-O1", "-ffp-contract=off",',
+              'PPC_FLAGS = ["--target=powerpc-unknown-none-eabi", "-m32", "-ffreestanding", "-std=c11", "-O1", "-ffp-contract=off", "-DKK_FIX_KR_ORIENTATION_UNSET", "-DKK_FIX_MENU_AUDIO_UNSET_ROWMAP",'
+          )
           start = s.index("def find_clang():")
           end = s.index("\n\ndef first_error", start)
           s = s[:start] + '''def find_clang():
@@ -77,6 +81,11 @@ jobs:
               'HOST_LAYOUT = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"',
               'HOST_LAYOUT = "e-m:e-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128"'
           )
+          old_va = r"@llvm.va_start\.\w+\(ptr(?: \w+)* (%[\w.]+)\)"
+          new_va = r"@llvm.va_start\.\w+\(ptr.*(%[\w.]+)\)"
+          if old_va not in t:
+              raise SystemExit("Could not widen LLVM va_start argument matching for Android")
+          t = t.replace(old_va, new_va)
           if "p270:32:32" in t:
               raise SystemExit("Could not switch LLVM data layout to AArch64")
           lower.write_text(t)
