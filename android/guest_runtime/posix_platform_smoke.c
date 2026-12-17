@@ -6,6 +6,7 @@
 
 #include "kk/platform/file.h"
 #include "kk/platform/guest.h"
+#include "kk/platform/game_guest.h"
 #include "kk/platform/guest_memory.h"
 #include "kk/platform/thread.h"
 
