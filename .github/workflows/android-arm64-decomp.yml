@@ -46,6 +46,44 @@ jobs:
           import os
 
           root = Path("build/king-kong-decomp")
+
+          def replace_once(relative_path, old_text, new_text):
+              target = root / relative_path
+              source = target.read_text()
+              count = source.count(old_text)
+              if count != 1:
+                  raise SystemExit(f"{relative_path}: expected one patch target, found {count}")
+              target.write_text(source.replace(old_text, new_text, 1))
+
+          # Carry the extra PPC special-register state needed by the context-transfer bridge.
+          replace_once(
+              "include/kk/platform/guest_memory.h",
+              "    u32 lr;\n} KkGmCpu;",
+              "    u32 lr;\n    u64 ctr;\n    u32 cr;\n    u32 xer;\n    u32 fpscr;\n} KkGmCpu;"
+          )
+
+          # Resolve three decompiler-marked undefined stack/register inputs deterministically.
+          replace_once(
+              "src/scripts/kong_turn_scripts21_early.c",
+              '    __asm__("" : "=m"(turn_weight));\n#ifdef KK_FIX_KR_ORIENTATION_UNSET\n    turn_weight=0;\n#endif',
+              "    turn_weight = 0.0f;"
+          )
+          replace_once(
+              "src/scripts/menu_audio_scripts21_root.c",
+              '    for(u32 i=0;i<7;++i)__asm__("" : "=r"(rows[i]));',
+              "    for(u32 i=0;i<7;++i)rows[i]=0;"
+          )
+          replace_once(
+              "src/scripts/menu_audio_scripts21_root.c",
+              "#ifdef KK_FIX_MENU_AUDIO_UNSET_ROWMAP\n    {\n        /* the resume path reads the row map, so build it first (the same values as below) */\n        u32 n=0;\n        if(((u32)(fn_826FB590(32)))!=0)rows[n++]=0;\n        rows[n++]=1;rows[n++]=2;rows[n++]=3;\n        rows[n++]=4;rows[n++]=5;rows[n]=100;\n    }\n#endif",
+              "    {\n        /* the resume path reads the row map, so build it first (the same values as below) */\n        u32 n=0;\n        if(((u32)(fn_826FB590(32)))!=0)rows[n++]=0;\n        rows[n++]=1;rows[n++]=2;rows[n++]=3;\n        rows[n++]=4;rows[n++]=5;rows[n]=100;\n    }"
+          )
+          replace_once(
+              "src/scripts/raptor_finish_scripts21_root.c",
+              '    f32 stale;\n    __asm__("" : "=f"(stale));',
+              "    f32 stale = 0.0f;"
+          )
+
           guest = root / "port/pc/tools/guest_build/guest_build.py"
           s = guest.read_text()
           s = s.replace(
