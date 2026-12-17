@@ -84,6 +84,10 @@ jobs:
       - name: Compile decompiled game functions for ARM64
         run: |
           python3 build/king-kong-decomp/port/pc/tools/guest_build/guest_build.py build/decomp-guest --jobs 4
+          # Match the u64 typedef in game_guest.h; Android's uint64_t is a distinct C type.
+          sed -i 's/volatile uint64_t kk_game_guest_steps;/volatile u64 kk_game_guest_steps;/' build/decomp-guest/guest_glue.c
+          sed -i 's/volatile uint64_t kk_game_guest_step_limit = UINT64_MAX;/volatile u64 kk_game_guest_step_limit = UINT64_MAX;/' build/decomp-guest/guest_glue.c
+          sed -i 's/KK_GUEST_TLS uint64_t kk_game_guest_skip_value;/KK_GUEST_TLS u64 kk_game_guest_skip_value;/' build/decomp-guest/guest_glue.c
 
       - name: Build ARM64 glue and static library
         run: |
