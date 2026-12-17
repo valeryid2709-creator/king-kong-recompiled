@@ -1,0 +1,69 @@
+name: Android ARM64 ReXGlue runtime check
+
+on:
+  push:
+    branches:
+      - android-arm64-bringup
+  workflow_dispatch:
+
+jobs:
+  build-rexglue:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout King Kong
+        uses: actions/checkout@v4
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "ndk;28.2.13676358"
+
+      - name: Set Android NDK path
+        run: echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Clone pinned ReXGlue SDK
+        run: git clone --branch v0.10.0 --depth 1 --recurse-submodules https://github.com/rexglue/rexglue-sdk.git build/rexglue-sdk
+
+      - name: Apply Android platform and runtime patches
+        working-directory: build/rexglue-sdk
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/XDanfr/RaymanOriginsRecomp/main/android/rexglue-patches/0001-Android-arm64-support-platform-detection-ANativeWind.patch" -o /tmp/android-0001.patch
+          curl -fsSL "https://raw.githubusercontent.com/XDanfr/RaymanOriginsRecomp/main/android/rexglue-patches/0002-Android-call-the-platform-AndroidInitialize-hooks-lo.patch" -o /tmp/android-0002.patch
+          curl -fsSL "https://raw.githubusercontent.com/XDanfr/RaymanOriginsRecomp/main/android/rexglue-patches/0005-memory_posix-commit-guest-memory-with-mprotect-not-b.patch" -o /tmp/android-0005.patch
+          curl -fsSL "https://raw.githubusercontent.com/XDanfr/RaymanOriginsRecomp/main/android/rexglue-patches/0006-threading_posix-WaitMultiple-sleeps-until-a-handle-i.patch" -o /tmp/android-0006.patch
+          git am /tmp/android-0001.patch /tmp/android-0002.patch /tmp/android-0005.patch /tmp/android-0006.patch
+          for patch in "$GITHUB_WORKSPACE"/native-renderer/sdk-patches/0001-*.patch "$GITHUB_WORKSPACE"/native-renderer/sdk-patches/0002-*.patch "$GITHUB_WORKSPACE"/native-renderer/sdk-patches/0003-*.patch; do
+            git am "$patch"
+          done
+
+      - name: Disable desktop SDL drivers on Android
+        working-directory: build/rexglue-sdk
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("thirdparty/CMakeLists.txt")
+          s = p.read_text()
+          old = "if(UNIX AND NOT APPLE)\n    set(SDL_X11"
+          new = "if(UNIX AND NOT APPLE AND NOT ANDROID)\n    set(SDL_X11"
+          if old not in s:
+              raise SystemExit("Could not locate Linux-only SDL driver block")
+          p.write_text(s.replace(old, new, 1))
+          PY
+
+      - name: Configure ReXGlue Android ARM64 runtime
+        working-directory: build/rexglue-sdk
+        run: |
+          cmake -S . -B out/android-arm64 -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-29 \
+            -DANDROID_STL=c++_shared \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DREXGLUE_USE_VULKAN=ON \
+            -DREXGLUE_ENABLE_TRACY=OFF \
+            -DREXGLUE_ENABLE_PERF_COUNTERS=OFF \
+            -DREXGLUE_BUILD_TESTS=OFF
+
+      - name: Build ReXGlue Android runtime
+        working-directory: build/rexglue-sdk
+        run: cmake --build out/android-arm64 --target rexruntime --parallel 2
